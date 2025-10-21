@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Freeman Clicker - Финальная версия</title>
+<style>
+body {
+    margin: 0;
+    font-family: 'Arial', sans-serif;
+    background-color: #0d0d0d;
+    color: #00ff00;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px;
+    min-height: 100vh;
+    transition: background-color 0.5s;
+}
+h1 { margin-bottom: 5px; }
+#score { font-size: 2em; margin-bottom: 10px; }
+#enemy-health {
+    width: 90%; max-width: 400px; height: 25px;
+    background-color: #222; border: 2px solid #00ff00; border-radius: 10px;
+    margin-bottom: 20px; position: relative;
+}
+#health-bar { height: 100%; width: 100%; background-color: #ff0000; border-radius: 10px; transition: width 0.3s; }
+#skull {
+    width: 200px; height: 200px;
+    background-image: url('https://i.imgur.com/green_skull.png');
+    background-size: contain; background-repeat: no-repeat;
+    cursor: pointer; transition: transform 0.1s;
+    margin-bottom: 20px; position: relative;
+}
+#click-btn, #send-record-btn {
+    padding: 15px 30px; font-size: 1.5em;
+    background-color: #00ff00; border: none; border-radius: 15px;
+    cursor: pointer; transition: transform 0.1s; margin-bottom: 20px;
+}
+#click-btn:active, #send-record-btn:active { transform: scale(0.9); }
+#shop {
+    background-color: #111; border: 2px solid #00ff00;
+    border-radius: 15px; padding: 10px; width: 90%; max-width: 400px; margin-top: 20px;
+}
+.upgrade {
+    display: flex; justify-content: space-between; margin-bottom: 10px;
+}
+.upgrade button {
+    background-color: #00ff00; border: none; border-radius: 10px;
+    padding: 5px 10px; cursor: pointer; color: #000; font-weight: bold;
+}
+.floating {
+    position: absolute;
+    font-size: 1.2em;
+    color: yellow;
+    animation: floatUp 1s ease-out forwards;
+}
+@keyframes floatUp {
+    0% { opacity:1; transform:translateY(0);}
+    100% { opacity:0; transform:translateY(-50px);}
+}
+</style>
+</head>
+<body>
+<h1>Freeman Clicker</h1>
+<div id="score">Очки: 0</div>
+<div id="enemy-health">
+    <div id="health-bar"></div>
+</div>
+<div id="skull"></div>
+<button id="click-btn">Клик!</button>
+<button id="send-record-btn">Отправить рекорд</button>
+<div id="shop">
+    <h2>Магазин апгрейдов</h2>
+    <div id="upgrades-container"></div>
+</div>
+
+<script>
+// --- Прогресс игрока ---
+let playerData = JSON.parse(localStorage.getItem('freemanClicker')) || {
+    score: 0, clickPower: 1, autoClickLevel: 0,
+    level: 1, enemyHealth: 100
+};
+let maxHealth = 100;
+let enemyHealth = playerData.enemyHealth;
+
+// --- HTML элементы ---
+const scoreEl = document.getElementById('score');
+const skull = document.getElementById('skull');
+const clickBtn = document.getElementById('click-btn');
+const sendRecordBtn = document.getElementById('send-record-btn');
+const healthBar = document.getElementById('health-bar');
+const upgradesContainer = document.getElementById('upgrades-container');
+const bodyEl = document.body;
+
+// --- Апгрейды ---
+const allUpgrades = [
+    {name:"Лопата", power:1, cost:10, unlock:0},
+    {name:"Меч", power:5, cost:50, unlock:0},
+    {name:"Топор", power:10, cost:150, unlock:1},
+    {name:"Бутылка Алкоголя", power:20, cost:300, unlock:2},
+    {name:"Молот", power:50, cost:600, unlock:3},
+    {name:"Эликсир силы", power:100, cost:1200, unlock:4},
+    {name:"Зелёный Череп", power:200, cost:2500, unlock:5},
+    {name:"Ядро Freeman", power:500, cost:5000, unlock:6},
+    {name:"Супер Топор", power:1000, cost:10000, unlock:8},
+    {name:"Алкогольный Молох", power:2500, cost:25000, unlock:10}
+];
+
+// --- Функции ---
+function updateScore(){ scoreEl.textContent = `Очки: ${playerData.score}`; }
+function updateHealth(){ healthBar.style.width = enemyHealth + '%'; }
+
+function showFloatingText(text, x, y){
+    const span = document.createElement('span');
+    span.textContent = text;
+    span.classList.add('floating');
+    span.style.left = x + 'px';
+    span.style.top = y + 'px';
+    document.body.appendChild(span);
+    setTimeout(()=>{ span.remove(); },1000);
+}
+
+function renderUpgrades(){
+    upgradesContainer.innerHTML = '';
+    allUpgrades.forEach((upg, index)=>{
+        if(playerData.level >= upg.unlock){
+            const div = document.createElement('div');
+            div.classList.add('upgrade');
+            div.innerHTML = `<span>${upg.name} (+${upg.power} клик) - <span id="cost-${index}">${upg.cost}</span></span>
+                             <button id="btn-${index}">Купить</button>`;
+            upgradesContainer.appendChild(div);
+
+            document.getElementById(`btn-${index}`).addEventListener('click', ()=>{
+                if(playerData.score >= upg.cost){
+                    playerData.score -= upg.cost;
+                    playerData.clickPower += upg.power;
+                    upg.cost = Math.floor(upg.cost*1.5);
+                    document.getElementById(`cost-${index}`).textContent = upg.cost;
+                    saveProgress();
+                    updateScore();
+                    animateUpgrade(upg.name);
+                }
+            });
+        }
+    });
+}
+
+function animateUpgrade(name){
+    const msg = document.createElement('div');
+    msg.textContent = `${name} активирован!`;
+    msg.style.position='fixed';
+    msg.style.top='10px';
+    msg.style.left='50%';
+    msg.style.transform='translateX(-50%)';
+    msg.style.background='yellow';
+    msg.style.color='black';
+    msg.style.padding='5px 10px';
+    msg.style.borderRadius='10px';
+    document.body.appendChild(msg);
+    setTimeout(()=>{ msg.remove(); },1500);
+}
+
+// --- Клик по черепу ---
+function clickSkull(e){
+    enemyHealth -= playerData.clickPower;
+    playerData.score += playerData.clickPower;
+
+    const rect = skull.getBoundingClientRect();
+    const x = e.clientX || rect.left + rect.width/2;
+    const y = e.clientY || rect.top;
+
+    showFloatingText('+'+playerData.clickPower, x, y);
+
+    if(Math.random()<0.1){ showFloatingText('CRIT!', x, y-20); }
+
+    if(enemyHealth <=0){
+        playerData.level +=1;
+        maxHealth +=50;
+        enemyHealth = maxHealth;
+        playerData.enemyHealth = enemyHealth;
+        bodyEl.style.backgroundColor = `rgb(${Math.min(50+playerData.level*10,255)},0,0)`;
+        renderUpgrades();
+        showFloatingText('Уровень пройден!', rect.left+rect.width/2, rect.top-30);
+    }
+
+    skull.style.transform="scale(1.1)";
+    setTimeout(()=>{ skull.style.transform="scale(1)"; },100);
+
+    saveProgress();
+    updateScore();
+    updateHealth();
+}
+
+// --- Авто-клик ---
+setInterval(()=>{
+    if(playerData.autoClickLevel>0){
+        enemyHealth -= playerData.autoClickLevel;
+        playerData.score += playerData.autoClickLevel;
+        if(enemyHealth<=0){
+            playerData.level +=1;
+            maxHealth +=50;
+            enemyHealth=maxHealth;
+            playerData.enemyHealth = enemyHealth;
+            bodyEl.style.backgroundColor = `rgb(${Math.min(50+playerData.level*10,255)},0,0)`;
+            renderUpgrades();
+            showFloatingText('Уровень пройден!', skull.offsetLeft+100, skull.offsetTop-30);
+        }
+        saveProgress();
+        updateScore();
+        updateHealth();
+    }
+},1000);
+
+// --- Сохранение ---
+function saveProgress(){
+    playerData.enemyHealth = enemyHealth;
+    localStorage.setItem('freemanClicker', JSON.stringify(playerData));
+}
+
+// --- Кнопка отправки рекорда ---
+sendRecordBtn.addEventListener('click', ()=>{
+    if(window.Telegram.WebApp){
+        const tg = window.Telegram.WebApp;
+        tg.sendData(JSON.stringify({
+            score: playerData.score,
+            level: playerData.level
+        }));
+        animateUpgrade('Рекорд отправлен!');
+    } else {
